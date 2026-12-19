@@ -203,10 +203,60 @@
   const crowd = document.querySelector('#crowd')
   const voices = document.querySelector('#voices')
   const sheet = new Image()
+  // Warm the same elements used on click, so a tap can reuse an in-flight request.
+  const extras = new Map([
+    [jade, 'jade.webp'], [sheet, 'chorus.webp'], [voices, 'chorus.m4a'],
+    [giant.firstElementChild, 'giant.webp'], [sound, 'giant.m4a'], [meal, 'eat.mp4']
+  ])
+  function loadExtra(el) {
+    if (el.src && !el.error && !(el instanceof Image && el.complete && !el.naturalWidth)) return
+    if (el instanceof HTMLMediaElement) el.preload = 'auto'
+    el.src = extras.get(el)
+  }
+
+  function warmExtras() {
+    const queue = [...extras.keys()]
+    let busy = false
+    function ready() {
+      const net = navigator.connection
+      if (document.hidden || net?.saveData || ['slow-2g', '2g'].includes(net?.effectiveType)) return false
+      const ranges = video.buffered
+      return ranges.length && ranges.start(0) < .1 && ranges.end(0) >= video.duration - .1
+    }
+    function schedule() {
+      if (busy || !queue.length || !ready()) return
+      busy = true
+      if (window.requestIdleCallback) requestIdleCallback(next, {timeout: 2000})
+      else setTimeout(next, 300)
+    }
+    function next() {
+      if (!ready()) { busy = false; return }
+      const el = queue.shift()
+      if (el.src) { busy = false; schedule(); return }
+      const event = el instanceof Image ? 'load' : 'canplaythrough'
+      function finish() {
+        clearTimeout(timer)
+        el.removeEventListener(event, finish)
+        el.removeEventListener('error', finish)
+        busy = false
+        schedule()
+      }
+      // Mobile browsers may suppress media preload without firing a load event.
+      const timer = setTimeout(finish, 8000)
+      el.addEventListener(event, finish)
+      el.addEventListener('error', finish)
+      loadExtra(el)
+    }
+    video.addEventListener('progress', schedule)
+    video.addEventListener('canplaythrough', schedule)
+    document.addEventListener('visibilitychange', schedule)
+    schedule()
+  }
+  window.addEventListener('load', warmExtras, {once:true})
   let crowdTimer
   function startChorus() {
-    if (!sheet.src) sheet.src = 'chorus.webp'
-    if (!voices.src) voices.src = 'chorus.m4a'
+    loadExtra(sheet)
+    loadExtra(voices)
     setup.hidden = true
     crowd.hidden = false
     document.body.classList.add('chorus')
@@ -263,8 +313,8 @@
     }
   }
   function blankStart() {
-    if (!giant.firstElementChild.src) giant.firstElementChild.src = 'giant.webp'
-    if (!sound.src) sound.src = 'giant.m4a'
+    loadExtra(giant.firstElementChild)
+    loadExtra(sound)
     setup.hidden = true
     label.textContent = '\u00a0'
     label.hidden = false
@@ -344,7 +394,7 @@
     button.style.visibility = 'hidden'
     if (time.minutes < 0) {
       button.disabled = true
-      if (!jade.src) jade.src = 'jade.webp'
+      loadExtra(jade)
       jade.hidden = false
       const start = Date.now()
       const initial = duration
