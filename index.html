@@ -48,12 +48,12 @@
 <main>
   <canvas id="snack" hidden></canvas>
   <canvas id="crowd" aria-label="一千只奶蛙此起彼伏地大笑" hidden></canvas>
-  <audio id="voices" src="chorus.m4a" preload="auto" loop></audio>
-  <div id="giant" hidden><img src="giant.jpg" alt=""></div>
-  <audio src="giant.m4a" preload="auto"></audio>
+  <audio id="voices" loop></audio>
+  <div id="giant" hidden><img alt=""></div>
+  <audio id="giantSound"></audio>
   <div class="stage">
     <video src="naiwa.mp4" poster="idle.jpg" preload="auto" playsinline></video>
-    <img id="jade" src="jade.png" alt="翡翠奶蛙" hidden>
+    <img id="jade" alt="翡翠奶蛙" hidden>
   </div>
   <form>
     <div id="plane" hidden>
@@ -199,13 +199,14 @@
 
   const jade = document.querySelector('#jade')
   const giant = document.querySelector('#giant')
-  const sound = document.querySelector('#giant + audio')
+  const sound = document.querySelector('#giantSound')
   const crowd = document.querySelector('#crowd')
   const voices = document.querySelector('#voices')
   const sheet = new Image()
-  sheet.src = 'chorus.jpg'
   let crowdTimer
   function startChorus() {
+    if (!sheet.src) sheet.src = 'chorus.jpg'
+    if (!voices.src) voices.src = 'chorus.m4a'
     setup.hidden = true
     crowd.hidden = false
     document.body.classList.add('chorus')
@@ -262,6 +263,8 @@
     }
   }
   function blankStart() {
+    if (!giant.firstElementChild.src) giant.firstElementChild.src = 'giant.jpg'
+    if (!sound.src) sound.src = 'giant.m4a'
     setup.hidden = true
     label.textContent = '\u00a0'
     label.hidden = false
@@ -303,7 +306,7 @@
       jade.style.opacity = 0
       label.parentElement.classList.remove('finished')
       video.pause()
-      video.load()
+      if (video.currentTime || video.ended) video.currentTime = 0
       video.controls = false
       setup.hidden = false
       label.hidden = true
@@ -341,6 +344,7 @@
     button.style.visibility = 'hidden'
     if (time.minutes < 0) {
       button.disabled = true
+      if (!jade.src) jade.src = 'jade.png'
       jade.hidden = false
       const start = Date.now()
       const initial = duration
@@ -365,6 +369,12 @@
       }
       descend()
       return
+    }
+    // Ask for media during the user gesture without restarting an active download.
+    if (video.error || video.networkState === video.NETWORK_EMPTY) video.load()
+    if (video.readyState < video.HAVE_FUTURE_DATA) {
+      video.play().catch(() => {}) // pause() normally aborts this warm-up
+      video.pause()
     }
     function radius(fraction) {
       return 86 * fraction / (3 - 2 * fraction)

@@ -1,9 +1,8 @@
 const meal = document.createElement('video')
-meal.src = 'eat.mp4'
 meal.playsInline = true
-meal.preload = 'auto'
 
 function eatText(text, origin, done) {
+  if (!meal.src) meal.src = 'eat.mp4'
   const canvas = document.querySelector('#snack')
   const ctx = canvas.getContext('2d')
   let frame
