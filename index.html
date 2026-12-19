@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>奶蛙大笑</title>
+<style>
+  body { margin:0; min-height:100svh; display:grid; place-items:center;
+    color:#211d16; background:white; font-family:"Microsoft YaHei",sans-serif }
+  main { text-align:center }
+  video { display:block; margin:auto; width:min(100vw, 660px, 82svh); aspect-ratio:16/9 }
+  .stage { display:grid; justify-items:center }
+  .stage > * { grid-area:1 / 1 }
+  #jade { width:min(100vw, 660px, 82svh); aspect-ratio:16/9; opacity:0 }
+  .finished { color:#20634b; text-wrap:balance; font-size:clamp(22px,4vw,42px) }
+  .finished #status > span { display:inline-block }
+  h1 { margin: .65em 0 .95em; font-size:clamp(19px,5.7vw,42px); line-height:1.5 }
+  input { font:inherit; color:inherit; width:2.1em; max-width:43vw; text-align:center; padding:0;
+    border:0; border-bottom:4px solid #ffc331; background:transparent; border-radius:0 }
+  button { border:0; background:#ffcb45; color:inherit; padding:14px 0; width:158px;
+    font: bold 19px "Microsoft YaHei",sans-serif; border-radius:32px; cursor:pointer }
+  button:hover { background:#ffc126 }
+  button:active { transform:translateY(2px) }
+  #plane { display:block; margin:auto; width:min(58vw,34svh,270px); font:italic 12px Georgia }
+  main:has(#plane:not([hidden])) video { width:min(100vw,70svh,580px) }
+  form:has(#plane:not([hidden])) h1 { margin:0; font-size:clamp(15px,2.5svh,22px); font-variant-numeric:tabular-nums }
+  [hidden], #plane[hidden] { display:none }
+  #snack { position:fixed; inset:0; width:100%; height:100%; background:white; z-index:3 }
+  .eaten h1 { font-size:min(8vw,42px); white-space:nowrap }
+  #giant { position:fixed; inset:0; overflow:hidden; pointer-events:none }
+  #giant img { position:absolute; left:50%; top:50%; width:max(360vw,530vh);
+    transform:translate(-55%,-28%); opacity:0 }
+  .blank video { animation:vanish 3s linear forwards }
+  .blank #giant img { animation:appear 5s 5s linear forwards }
+  .blank .actions:has(button:enabled), .chorus .actions {
+    position:fixed; inset:auto 0 max(12px, 3vh, env(safe-area-inset-bottom)); z-index:2 }
+  #achievement { display:block; width:fit-content; margin:12px auto 0; padding:3px 7px;
+    font-size:clamp(12px, 3.4vw, 14px); line-height:1.5; color:#514b42;
+    background:rgba(255,255,255,.92); border-radius:6px; white-space:nowrap }
+  #achievement[hidden] { display:none }
+  .blank #achievement { width:100%; padding-inline:0; overflow:hidden; border-radius:0 }
+  .finished + .actions #achievement { color:#20634b }
+  #crowd { position:fixed; inset:0; width:100%; height:100%; background:white }
+  body.chorus button { box-shadow:0 0 0 5px white }
+  body.chorus .stage { display:none }
+  @keyframes vanish { to { opacity:0 } }
+  @keyframes appear { to { opacity:1 } }
+</style>
+<main>
+  <canvas id="snack" hidden></canvas>
+  <canvas id="crowd" aria-label="一千只奶蛙此起彼伏地大笑" hidden></canvas>
+  <audio id="voices" src="chorus.m4a" preload="auto" loop></audio>
+  <div id="giant" hidden><img src="giant.jpg" alt=""></div>
+  <audio src="giant.m4a" preload="auto"></audio>
+  <div class="stage">
+    <video src="naiwa.mp4" poster="idle.jpg" preload="auto" playsinline></video>
+    <img id="jade" src="jade.png" alt="翡翠奶蛙" hidden>
+  </div>
+  <form>
+    <div id="plane" hidden>
+      <svg viewBox="-115 -115 230 230" role="img" aria-label="复平面上的剩余时间向量">
+        <g fill="none" stroke="#ede8df">
+          <circle r="43"/><circle r="86"/>
+          <path stroke="#b5ada1" d="M-104 0H104 M0 -104V104"/>
+        </g>
+        <g fill="#746d63"><text x="96" y="15">Re</text><text x="6" y="-96">Im</text></g>
+        <path id="trail" fill="none" stroke="#ffdb85" stroke-width="2"/>
+        <g id="arrow" fill="#dc8500">
+          <path d="M0 0H86" stroke="#dc8500" stroke-width="3"/>
+          <path d="M86 0L74 -6V6Z"/>
+        </g>
+        <circle r="3" fill="#211d16"/>
+      </svg>
+    </div>
+    <h1><span id="setup"><input aria-label="分钟" title="滚轮调节或直接输入分钟数" autocomplete="off" spellcheck="false" value="25"> 分钟后奶蛙大笑</span><span id="status" hidden></span></h1>
+    <div class="actions">
+      <button>开始</button>
+      <small id="achievement" hidden></small>
+    </div>
+  </form>
+</main>
+<script src="snack.js"></script>
+<script>
+  const video = document.querySelector('video')
+  const input = document.querySelector('input')
+  const button = document.querySelector('button')
+  const achievement = document.querySelector('#achievement')
+  function unlock(message) {
+    achievement.textContent = message
+    achievement.hidden = false
+  }
+  function fillLaughter() {
+    if (giant.hidden || button.disabled) return
+    const count = Math.floor(innerWidth / parseFloat(getComputedStyle(achievement).fontSize))
+    unlock('哈'.repeat(Math.max(1, count)))
+  }
+  window.addEventListener('resize', fillLaughter)
+  const setup = document.querySelector('#setup')
+  const label = document.querySelector('#status')
+  const plane = document.querySelector('#plane')
+  const arrow = document.querySelector('#arrow')
+  const trail = document.querySelector('#trail')
+
+  function parseTime(raw) {
+    const s = raw.normalize('NFKC').toLowerCase()
+      .replace(/−/g, '-').replace(/\\?pi/g, 'π')
+      .replace(/×/g, '*').replace(/÷/g, '/')
+    const tokens = s.match(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|\S/g) || []
+    let pos = 0
+    const peek = () => tokens[pos]
+    const constants = { π: Math.PI, e: Math.E }
+
+    // Each expression returns [real, imaginary].
+    function factor() {
+      const token = tokens[pos++]
+      if (token === '+') return factor()
+      if (token === '-') return factor().map(x => -x)
+      if (token === '(') {
+        const value = sum()
+        if (tokens[pos++] !== ')') return [NaN, NaN]
+        return value
+      }
+      if (token === 'i') return [0, 1]
+      return [constants[token] ?? Number(token), 0]
+    }
+
+    function product() {
+      let [a, b] = factor()
+      while (pos < tokens.length) {
+        const op = peek()
+        if (op === '*' || op === '/') pos++
+        else if (!['π', 'e', 'i', '('].includes(op)) break
+        const [c, d] = factor()
+        if (op === '/') {
+          const norm = c*c + d*d
+          ;[a, b] = [(a*c + b*d) / norm, (b*c - a*d) / norm]
+        } else {
+          [a, b] = [a*c - b*d, a*d + b*c]
+        }
+      }
+      return [a, b]
+    }
+
+    function sum() {
+      let [a, b] = product()
+      while (peek() === '+' || peek() === '-') {
+        const sign = tokens[pos++] === '+' ? 1 : -1
+        const [c, d] = product()
+        // Ignore floating-point cancellation noise such as 0.1 + 0.2 - 0.3.
+        const add = (x, y) => Math.abs(x + y) <= Number.EPSILON * Math.max(Math.abs(x), Math.abs(y)) ? 0 : x + y
+        a = add(a, sign * c)
+        b = add(b, sign * d)
+      }
+      return [a, b]
+    }
+
+    const [re, im] = sum()
+    const complex = im !== 0
+    const minutes = complex ? Math.hypot(re, im) : re
+    if (pos !== tokens.length || !Number.isFinite(minutes)) return null
+    return { minutes, complex, angle: Math.atan2(im, re) }
+  }
+
+  function edit() {
+    input.setCustomValidity('')
+    input.style.width = Math.max(2.1, input.value.length * .72 + .4) + 'em'
+  }
+  input.oninput = edit
+  edit()
+
+  input.onfocus = () => input.select()
+  input.addEventListener('wheel', event => {
+    if (event.ctrlKey || !event.deltaY) return
+    event.preventDefault()
+    const time = parseTime(input.value)
+    if (time?.complex) return
+    const value = time?.minutes || 0
+    const next = value - Math.sign(event.deltaY)
+    input.value = next > 0 ? next : value || 1
+    edit()
+  }, {passive:false})
+
+  video.onended = () => {
+    if (!video.ended) return
+    video.currentTime = 67 / 30 // 30 fps，第 67 帧与末帧最接近
+    laugh()
+  }
+
+  function laugh() {
+    plane.hidden = true
+    label.textContent = document.body.classList.contains('eaten') ? '奶蛙吃掉了你的脑子！' : '\u00a0'
+    button.textContent = '再来一局'
+    button.style.visibility = 'visible'
+    video.play().catch(error => {
+      if (error.name === 'AbortError') return
+      label.textContent = '点击视频播放'
+      video.controls = true
+    })
+  }
+
+  const jade = document.querySelector('#jade')
+  const giant = document.querySelector('#giant')
+  const sound = document.querySelector('#giant + audio')
+  const crowd = document.querySelector('#crowd')
+  const voices = document.querySelector('#voices')
+  const sheet = new Image()
+  sheet.src = 'chorus.jpg'
+  let crowdTimer
+  function startChorus() {
+    setup.hidden = true
+    crowd.hidden = false
+    document.body.classList.add('chorus')
+    unlock('小馋猫这么喜欢看奶蛙大笑？')
+    button.textContent = '再来一局'
+    voices.play()
+    const ctx = crowd.getContext('2d')
+    const start = performance.now()
+    const count = 1000
+    function paint() {
+      if (!sheet.naturalWidth) return
+      const scale = Math.min(devicePixelRatio, 2)
+      const w = Math.round(crowd.clientWidth * scale)
+      const h = Math.round(crowd.clientHeight * scale)
+      if (crowd.width !== w || crowd.height !== h) {
+        crowd.width = w
+        crowd.height = h
+      }
+      const rows = Math.max(1, Math.round(Math.sqrt(count * h / w * 114 / 138)))
+      const tick = Math.floor((performance.now() - start) * 12 / 1000)
+      ctx.clearRect(0, 0, w, h)
+      for (let row = 0; row < rows; row++) {
+        const cols = Math.floor((row + 1) * count / rows) - Math.floor(row * count / rows)
+        const size = Math.min(w / cols / 114, h / rows / 138)
+        for (let col = 0; col < cols; col++) {
+          const delay = Math.floor(1.6 * col + 5 * Math.sin(row * .55) + row * 2 + 5)
+          const frame = (tick - delay % 81 + 81) % 81
+          ctx.drawImage(sheet, frame % 9 * 114, Math.floor(frame / 9) * 138, 114, 138,
+            (col + .5) * w / cols - 57 * size, (row + .5) * h / rows - 69 * size,
+            114 * size, 138 * size)
+        }
+      }
+    }
+    paint()
+    crowdTimer = setInterval(paint, 1000 / 12)
+  }
+  let drift
+  // 音轨自带 3 秒静音、2 秒渐强，之后只循环末尾的完整笑声。
+  sound.onended = () => {
+    if (giant.hidden) return
+    sound.currentTime = 3 + (9 - 67 / 30)
+    sound.play()
+  }
+  function wander() {
+    const image = giant.firstElementChild
+    const from = getComputedStyle(image).translate
+    drift?.cancel()
+    const x = (Math.random() - .5) * 56
+    const y = (Math.random() - .5) * 62
+    drift = image.animate([{translate:from}, {translate:x + 'vw ' + y + 'vh'}],
+      {duration:1800 + Math.random() * 1600, easing:'ease-in-out', fill:'forwards'})
+    drift.onfinish = () => {
+      if (!giant.hidden) wander()
+    }
+  }
+  function blankStart() {
+    setup.hidden = true
+    label.textContent = '\u00a0'
+    label.hidden = false
+    button.disabled = true
+    button.style.visibility = 'hidden'
+    giant.hidden = false
+    document.body.classList.add('blank')
+    sound.play()
+    setTimeout(() => {
+      button.disabled = false
+      button.textContent = '再来一局'
+      button.style.visibility = 'visible'
+      fillLaughter()
+      wander()
+    }, 10000)
+  }
+  document.querySelector('form').onsubmit = event => {
+    event.preventDefault()
+    if (button.disabled) return
+    if (setup.hidden) {
+      document.body.classList.remove('eaten')
+      achievement.hidden = true
+      achievement.textContent = ''
+      if (!crowd.hidden) {
+        clearInterval(crowdTimer)
+        crowd.hidden = true
+        document.body.classList.remove('chorus')
+        voices.pause()
+        voices.currentTime = 0
+      }
+      if (!giant.hidden) {
+        giant.hidden = true
+        document.body.classList.remove('blank')
+        drift.cancel()
+        sound.pause()
+        sound.currentTime = 0
+      }
+      jade.hidden = true
+      jade.style.opacity = 0
+      label.parentElement.classList.remove('finished')
+      video.pause()
+      video.load()
+      video.controls = false
+      setup.hidden = false
+      label.hidden = true
+      button.textContent = '开始'
+      return
+    }
+    if (!input.value.trim()) return blankStart()
+    let time
+    try { time = parseTime(input.value) }
+    catch (error) { if (!(error instanceof RangeError)) throw error }
+    if (!time) {
+      const origin = input.getBoundingClientRect()
+      setup.hidden = true
+      button.disabled = true
+      button.style.visibility = 'hidden'
+      eatText(input.value, origin, () => {
+        document.body.classList.add('eaten')
+        label.hidden = false
+        button.disabled = false
+        video.currentTime = 67 / 30
+        laugh()
+      })
+      return
+    }
+    if (time.minutes === 0) return startChorus()
+    const maxSeconds = 2_147_483_647
+    if (time.complex && time.minutes > maxSeconds / 60) {
+      time.angle = Math.PI / 2
+    }
+    const duration = Math.min(maxSeconds * 1000, Math.max(1, Math.round(Math.abs(time.minutes) * 60000)))
+    const deadline = Date.now() + duration
+    plane.hidden = !time.complex
+    setup.hidden = true
+    label.hidden = false
+    button.style.visibility = 'hidden'
+    if (time.minutes < 0) {
+      button.disabled = true
+      jade.hidden = false
+      const start = Date.now()
+      const initial = duration
+      function descend() {
+        const passed = Date.now() - start
+        const step = Math.min(42, Math.floor(passed / 1000))
+        jade.style.opacity = step / 42
+        if (step === 42) {
+          unlock('奶蛙也会玉玉。')
+          button.disabled = false
+          button.textContent = '再来一局'
+          button.style.visibility = 'visible'
+          label.parentElement.classList.add('finished')
+          label.innerHTML = '<span>翡翠奶蛙，</span><span>冰种飘绿，</span><span>白玉肚皮，</span><span>神态安详。</span>'
+          return
+        }
+        const elapsed = initial + passed
+        const seconds = Math.floor(elapsed / 1000)
+        label.textContent = '−' + Math.floor(seconds / 60) + '分' +
+          String(seconds % 60).padStart(2, '0') + '秒后奶蛙大笑'
+        setTimeout(descend, 1000 - Math.max(elapsed % 1000, passed % 1000))
+      }
+      descend()
+      return
+    }
+    function radius(fraction) {
+      return 86 * fraction / (3 - 2 * fraction)
+    }
+    function draw(left) {
+      const fraction = left / duration
+      const period = Math.min(duration, 12000)
+      const angle = time.angle + 2 * Math.PI * (duration - left) / period
+      arrow.setAttribute('transform', 'rotate(' + (-angle * 180 / Math.PI) + ') scale(' + radius(fraction) / 86 + ')')
+      const points = []
+      for (let j = 0; j <= 48; j++) {
+        const offset = Math.min(duration - left, period / 2) * j / 48
+        const a = angle - 2 * Math.PI * offset / period
+        const r = radius((left + offset) / duration)
+        points.push((j ? 'L' : 'M') + r * Math.cos(a) + ' ' + -r * Math.sin(a))
+      }
+      trail.setAttribute('d', points.join(' '))
+      const modulus = left / 60000
+      const x = modulus * Math.cos(angle), y = modulus * Math.sin(angle)
+      label.textContent = x.toFixed(3) + (y < 0 ? ' − ' : ' + ') + Math.abs(y).toFixed(3) + 'i 分钟'
+    }
+    let frame
+    function animate() {
+      const left = deadline - Date.now()
+      if (left <= 0) return
+      draw(left)
+      frame = requestAnimationFrame(animate)
+    }
+    if (time.complex) {
+      animate()
+      // 浏览器单次延时以毫秒计，长倒计时分段等待。
+      function waitForEnd() {
+        const left = deadline - Date.now()
+        if (left > 0) return setTimeout(waitForEnd, Math.min(left, 2_147_483_647))
+        cancelAnimationFrame(frame)
+        laugh()
+      }
+      waitForEnd()
+      return
+    }
+    function tick() {
+      const left = deadline - Date.now()
+      if (left <= 0) return laugh()
+      const seconds = Math.ceil(left / 1000)
+      label.textContent = Math.floor(seconds / 60) + '分' +
+        String(seconds % 60).padStart(2, '0') + '秒后奶蛙大笑'
+      setTimeout(tick, (left - 1) % 1000 + 1)
+    }
+    tick()
+  }
+</script>
+</html>
