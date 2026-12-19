@@ -205,7 +205,7 @@
   const sheet = new Image()
   let crowdTimer
   function startChorus() {
-    if (!sheet.src) sheet.src = 'chorus.jpg'
+    if (!sheet.src) sheet.src = 'chorus.webp'
     if (!voices.src) voices.src = 'chorus.m4a'
     setup.hidden = true
     crowd.hidden = false
@@ -263,7 +263,7 @@
     }
   }
   function blankStart() {
-    if (!giant.firstElementChild.src) giant.firstElementChild.src = 'giant.jpg'
+    if (!giant.firstElementChild.src) giant.firstElementChild.src = 'giant.webp'
     if (!sound.src) sound.src = 'giant.m4a'
     setup.hidden = true
     label.textContent = '\u00a0'
@@ -344,7 +344,7 @@
     button.style.visibility = 'hidden'
     if (time.minutes < 0) {
       button.disabled = true
-      if (!jade.src) jade.src = 'jade.png'
+      if (!jade.src) jade.src = 'jade.webp'
       jade.hidden = false
       const start = Date.now()
       const initial = duration
